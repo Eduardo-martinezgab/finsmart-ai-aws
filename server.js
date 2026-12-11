@@ -1,280 +1,337 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
+const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
+const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
+const {
+  DynamoDBDocumentClient,
+  PutCommand,
+  QueryCommand,
+  UpdateCommand
+} = require('@aws-sdk/lib-dynamodb');
+const {
+  BedrockRuntimeClient,
+  ConverseCommand
+} = require('@aws-sdk/client-bedrock-runtime');
+const {
+  SecretsManagerClient,
+  GetSecretValueCommand
+} = require('@aws-sdk/client-secrets-manager');
 
 const app = express();
-const PORT = process.env.PORT || 8080;
+const PORT = Number(process.env.PORT) || 8080;
+const REGION = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1';
 
-// Multer in-memory storage (simulates receiving a file before streaming to Amazon S3)
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 } // 10 MB max
+});
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ============================================================================
-// MOCKED AMAZON DYNAMODB TABLES (In-Memory State)
-// ============================================================================
-let dbState = {
-  user: {
-    userId: 'usr_eduardo_01',
-    name: 'Eduardo Martinez',
-    email: 'eduardo@finsmart.local',
-    authProvider: 'Amazon Cognito (Mock JWT)'
-  },
-  monthlyIncome: 7500,
-  categories: [
-    { id: 'cat_housing', name: 'Housing & Utilities', budget: 2400, spent: 2250, color: '#3b82f6' },
-    { id: 'cat_food', name: 'Groceries & Dining', budget: 900, spent: 780, color: '#10b981' },
-    { id: 'cat_transport', name: 'Transportation', budget: 450, spent: 390, color: '#f59e0b' },
-    { id: 'cat_subs', name: 'Subscriptions & Cloud', budget: 250, spent: 285, color: '#ef4444' },
-    { id: 'cat_discretionary', name: 'Entertainment & Misc', budget: 500, spent: 340, color: '#8b5cf6' }
-  ],
-  goals: [
-    {
-      id: 'goal_1',
-      name: 'Emergency Fund (6 Months)',
-      targetAmount: 15000,
-      currentSaved: 9200,
-      deadline: '2027-06-01'
-    },
-    {
-      id: 'goal_2',
-      name: 'Cloud Consultancy Launch Reserve',
-      targetAmount: 10000,
-      currentSaved: 4500,
-      deadline: '2027-12-01'
-    }
-  ],
-  transactions: [
-    { id: 'tx_1', date: '2026-11-24', merchant: 'Whole Foods Market', category: 'Groceries & Dining', amount: 142.50, source: 'Seed Data' },
-    { id: 'tx_2', date: '2026-11-22', merchant: 'AWS & Streaming Bundle', category: 'Subscriptions & Cloud', amount: 85.00, source: 'Seed Data' },
-    { id: 'tx_3', date: '2026-11-20', merchant: 'Shell Gas Station', category: 'Transportation', amount: 54.00, source: 'Seed Data' }
-  ],
-  aiInsights: [
-    {
-      id: 'ai_1',
-      title: 'Subscription Over-Budget Alert',
-      severity: 'warning',
-      message: 'Your Subscriptions & Cloud category ($285) has exceeded its $250 budget by $35. Auditing unused SaaS trials could redirect $420/year toward your Emergency Fund.',
-      model: 'Amazon Bedrock (Claude 3.5 Sonnet - Mock)',
-      createdAt: new Date().toISOString()
-    },
-    {
-      id: 'ai_2',
-      title: '50/30/20 Savings Optimization',
-      severity: 'success',
-      message: 'You currently have $3,455 in unallocated monthly surplus. Automating a $1,200/month transfer will complete your Emergency Fund 5 months ahead of schedule.',
-      model: 'Amazon Bedrock (Claude 3.5 Sonnet - Mock)',
-      createdAt: new Date().toISOString()
-    }
-  ],
-  awsTelemetry: {
-    region: 'us-east-1',
-    s3UploadsCount: 1,
-    lambdaInvocations: 4,
-    bedrockCalls: 2,
-    budgetStatus: '$0.42 / $5.00 (8.4% of AWS Budget)'
-  }
+const s3Client = new S3Client({ region: REGION });
+const ddbClient = DynamoDBDocumentClient.from(new DynamoDBClient({ region: REGION }));
+const bedrockClient = new BedrockRuntimeClient({ region: REGION });
+const secretsClient = new SecretsManagerClient({ region: REGION });
+
+let runtimeConfig = {
+  s3BucketName: process.env.S3_BUCKET_NAME || '',
+  goalsTable: process.env.GOALS_TABLE || 'FinSmartGoals',
+  txTable: process.env.TX_TABLE || 'FinSmartTransactions',
+  bedrockModelId: process.env.BEDROCK_MODEL_ID || 'amazon.nova-lite-v1:0',
+  appApiKey: process.env.APP_API_KEY || ''
 };
 
-// ============================================================================
-// API ROUTES (Simulating Amazon API Gateway -> ECS / Lambda)
-// ============================================================================
-
-// 1. GET Dashboard State (DynamoDB + CloudWatch Telemetry Mock)
-app.get('/api/dashboard', (req, res) => {
-  const totalSpent = dbState.categories.reduce((sum, c) => sum + c.spent, 0);
-  const totalBudget = dbState.categories.reduce((sum, c) => sum + c.budget, 0);
-  const netSavings = dbState.monthlyIncome - totalSpent;
-  const savingsRate = dbState.monthlyIncome > 0
-    ? Math.round((netSavings / dbState.monthlyIncome) * 100)
-    : 0;
-
-  res.json({
-    ...dbState,
-    summary: {
-      monthlyIncome: dbState.monthlyIncome,
-      totalSpent,
-      totalBudget,
-      netSavings,
-      savingsRate
+async function loadRuntimeConfig() {
+  const secretName = process.env.SECRET_NAME || 'finsmart/prod/config';
+  try {
+    const resp = await secretsClient.send(new GetSecretValueCommand({ SecretId: secretName }));
+    if (resp.SecretString) {
+      const parsed = JSON.parse(resp.SecretString);
+      runtimeConfig = {
+        s3BucketName: parsed.S3_BUCKET_NAME || runtimeConfig.s3BucketName,
+        goalsTable: parsed.GOALS_TABLE || runtimeConfig.goalsTable,
+        txTable: parsed.TX_TABLE || runtimeConfig.txTable,
+        bedrockModelId: parsed.BEDROCK_MODEL_ID || runtimeConfig.bedrockModelId,
+        appApiKey: parsed.APP_API_KEY || runtimeConfig.appApiKey
+      };
     }
-  });
+  } catch (err) {
+    console.warn(`Secrets Manager load skipped (${secretName}): ${err.message}`);
+  }
+}
+
+function getUserId(req) {
+  return (req.header('x-user-id') || req.query.userId || 'usr_eduardo_01').trim();
+}
+
+// Health check for ECS / ALB / monitoring
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok', region: REGION });
 });
 
-// 2. POST Update Monthly Income (DynamoDB Update Mock)
-app.post('/api/income', (req, res) => {
-  const { monthlyIncome } = req.body;
-  const parsed = Number(monthlyIncome);
+// GET /api/dashboard — Query DynamoDB for goals, transactions, and AI insights
+app.get('/api/dashboard', async (req, res) => {
+  const userId = getUserId(req);
 
-  if (isNaN(parsed) || parsed <= 0) {
-    return res.status(400).json({ error: 'Please provide a valid monthly income greater than 0.' });
+  try {
+    const [goalsRes, txRes] = await Promise.all([
+      ddbClient.send(new QueryCommand({
+        TableName: runtimeConfig.goalsTable,
+        KeyConditionExpression: 'userId = :uid',
+        ExpressionAttributeValues: { ':uid': userId }
+      })),
+      ddbClient.send(new QueryCommand({
+        TableName: runtimeConfig.txTable,
+        KeyConditionExpression: 'userId = :uid',
+        ExpressionAttributeValues: { ':uid': userId }
+      }))
+    ]);
+
+    const items = txRes.Items || [];
+    const profileItem = items.find((i) => i.type === 'USER_PROFILE') || {};
+    const goals = goalsRes.Items || [];
+    const transactions = items
+      .filter((i) => i.type === 'TRANSACTION')
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const aiInsights = items
+      .filter((i) => i.type === 'AI_INSIGHT')
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    const monthlyIncome = Number(profileItem.monthlyIncome) || 0;
+    const categoryTotalsMap = new Map();
+
+    for (const tx of transactions) {
+      const catName = tx.category || 'Uncategorized';
+      const amt = Number(tx.amount) || 0;
+      categoryTotalsMap.set(catName, (categoryTotalsMap.get(catName) || 0) + amt);
+    }
+
+    const categories = Array.from(categoryTotalsMap.entries()).map(([name, spent]) => ({
+      name,
+      spent: Number(spent.toFixed(2)),
+      budget: Number((profileItem.categoryBudgets?.[name]) || 0)
+    }));
+
+    const totalSpent = Number(categories.reduce((acc, c) => acc + c.spent, 0).toFixed(2));
+    const totalBudget = Number(categories.reduce((acc, c) => acc + c.budget, 0).toFixed(2));
+    const netSavings = Number((monthlyIncome - totalSpent).toFixed(2));
+    const savingsRate = monthlyIncome > 0 ? Math.round((netSavings / monthlyIncome) * 100) : 0;
+
+    res.json({
+      user: {
+        userId,
+        name: profileItem.name || 'FinSmart User',
+        email: profileItem.email || ''
+      },
+      monthlyIncome,
+      categories,
+      goals,
+      transactions,
+      aiInsights,
+      summary: {
+        monthlyIncome,
+        totalSpent,
+        totalBudget,
+        netSavings,
+        savingsRate
+      }
+    });
+  } catch (err) {
+    console.error('GET /api/dashboard error:', err);
+    res.status(500).json({ error: 'Failed to load dashboard data from DynamoDB.' });
+  }
+});
+
+// POST /api/income — Persist monthly income and category budget targets in DynamoDB
+app.post('/api/income', async (req, res) => {
+  const userId = getUserId(req);
+  const monthlyIncome = Number(req.body.monthlyIncome);
+  const categoryBudgets = req.body.categoryBudgets || {};
+
+  if (Number.isNaN(monthlyIncome) || monthlyIncome <= 0) {
+    return res.status(400).json({ error: 'Valid monthlyIncome greater than 0 is required.' });
   }
 
-  dbState.monthlyIncome = parsed;
-  dbState.awsTelemetry.lambdaInvocations += 1;
+  try {
+    const item = {
+      userId,
+      recordId: 'profile_main',
+      type: 'USER_PROFILE',
+      monthlyIncome,
+      categoryBudgets,
+      updatedAt: new Date().toISOString()
+    };
 
-  res.json({
-    success: true,
-    message: 'Monthly income updated in DynamoDB (Mock).',
-    monthlyIncome: dbState.monthlyIncome
-  });
+    await ddbClient.send(new PutCommand({
+      TableName: runtimeConfig.txTable,
+      Item: item
+    }));
+
+    res.json({ success: true, profile: item });
+  } catch (err) {
+    console.error('POST /api/income error:', err);
+    res.status(500).json({ error: 'Failed to update income profile in DynamoDB.' });
+  }
 });
 
-// 3. POST Create New Savings Objective (DynamoDB PutItem Mock)
-app.post('/api/goals', (req, res) => {
+// POST /api/goals — Create a savings objective in DynamoDB
+app.post('/api/goals', async (req, res) => {
+  const userId = getUserId(req);
   const { name, targetAmount, currentSaved, deadline } = req.body;
 
-  if (!name || !targetAmount || Number(targetAmount) <= 0) {
-    return res.status(400).json({ error: 'Goal name and a positive target amount are required.' });
+  if (!name || !String(name).trim() || Number(targetAmount) <= 0) {
+    return res.status(400).json({ error: 'Goal name and a positive targetAmount are required.' });
   }
 
-  const newGoal = {
-    id: `goal_${Date.now()}`,
-    name: name.trim(),
-    targetAmount: Number(targetAmount),
-    currentSaved: Number(currentSaved) || 0,
-    deadline: deadline || '2027-12-31'
-  };
+  try {
+    const goal = {
+      userId,
+      goalId: `goal_${Date.now()}`,
+      name: String(name).trim(),
+      targetAmount: Number(targetAmount),
+      currentSaved: Number(currentSaved) || 0,
+      deadline: deadline || '2027-12-31',
+      createdAt: new Date().toISOString()
+    };
 
-  dbState.goals.push(newGoal);
-  dbState.awsTelemetry.lambdaInvocations += 1;
+    await ddbClient.send(new PutCommand({
+      TableName: runtimeConfig.goalsTable,
+      Item: goal
+    }));
 
-  res.status(201).json({
-    success: true,
-    message: 'Savings objective saved to DynamoDB (Mock).',
-    goal: newGoal
-  });
+    res.status(201).json({ success: true, goal });
+  } catch (err) {
+    console.error('POST /api/goals error:', err);
+    res.status(500).json({ error: 'Failed to save goal to DynamoDB.' });
+  }
 });
 
-// 4. POST Contribute to Savings Goal (DynamoDB UpdateItem Mock)
-app.post('/api/goals/:id/contribute', (req, res) => {
-  const { id } = req.params;
+// POST /api/goals/:goalId/contribute — Increment saved amount in DynamoDB
+app.post('/api/goals/:goalId/contribute', async (req, res) => {
+  const userId = getUserId(req);
+  const { goalId } = req.params;
   const amount = Number(req.body.amount);
 
-  if (isNaN(amount) || amount <= 0) {
+  if (Number.isNaN(amount) || amount <= 0) {
     return res.status(400).json({ error: 'Contribution amount must be greater than 0.' });
   }
 
-  const goal = dbState.goals.find(g => g.id === id);
-  if (!goal) {
-    return res.status(404).json({ error: 'Savings goal not found.' });
+  try {
+    const updated = await ddbClient.send(new UpdateCommand({
+      TableName: runtimeConfig.goalsTable,
+      Key: { userId, goalId },
+      UpdateExpression: 'SET currentSaved = if_not_exists(currentSaved, :zero) + :amt, updatedAt = :ts',
+      ExpressionAttributeValues: {
+        ':zero': 0,
+        ':amt': amount,
+        ':ts': new Date().toISOString()
+      },
+      ReturnValues: 'ALL_NEW'
+    }));
+
+    res.json({ success: true, goal: updated.Attributes });
+  } catch (err) {
+    console.error('POST /api/goals/:goalId/contribute error:', err);
+    res.status(500).json({ error: 'Failed to update goal contribution in DynamoDB.' });
+  }
+});
+
+// POST /api/statements/upload — Upload statement file to Amazon S3
+app.post('/api/statements/upload', upload.single('statement'), async (req, res) => {
+  const userId = getUserId(req);
+
+  if (!runtimeConfig.s3BucketName) {
+    return res.status(500).json({ error: 'S3_BUCKET_NAME is not configured.' });
+  }
+  if (!req.file) {
+    return res.status(400).json({ error: 'A statement file is required.' });
   }
 
-  goal.currentSaved = Math.min(goal.targetAmount, goal.currentSaved + amount);
-  dbState.awsTelemetry.lambdaInvocations += 1;
+  const safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const s3Key = `statements/${userId}/${Date.now()}_${safeName}`;
 
-  res.json({
-    success: true,
-    message: `Added $${amount} to "${goal.name}".`,
-    goal
+  try {
+    await s3Client.send(new PutObjectCommand({
+      Bucket: runtimeConfig.s3BucketName,
+      Key: s3Key,
+      Body: req.file.buffer,
+      ContentType: req.file.mimetype || 'application/octet-stream',
+      Metadata: { userId }
+    }));
+
+    res.status(201).json({
+      success: true,
+      bucket: runtimeConfig.s3BucketName,
+      key: s3Key,
+      message: 'Statement uploaded to S3; event pipeline will parse and generate AI insights.'
+    });
+  } catch (err) {
+    console.error('POST /api/statements/upload error:', err);
+    res.status(500).json({ error: 'Failed to upload statement to Amazon S3.' });
+  }
+});
+
+// POST /api/ai/advice — Invoke Amazon Bedrock and store insight in DynamoDB
+app.post('/api/ai/advice', async (req, res) => {
+  const userId = getUserId(req);
+  const prompt = (req.body.prompt || '').trim();
+
+  if (!prompt) {
+    return res.status(400).json({ error: 'Prompt is required.' });
+  }
+
+  try {
+    const cmd = new ConverseCommand({
+      modelId: runtimeConfig.bedrockModelId,
+      system: [
+        {
+          text: 'You are FinSmart AI, a practical personal finance advisor. Provide clear, actionable budgeting and savings recommendations.'
+        }
+      ],
+      messages: [
+        {
+          role: 'user',
+          content: [{ text: prompt }]
+        }
+      ],
+      inferenceConfig: {
+        maxTokens: 400,
+        temperature: 0.3
+      }
+    });
+
+    const response = await bedrockClient.send(cmd);
+    const adviceText = response.output?.message?.content?.[0]?.text || 'No response generated.';
+
+    const insight = {
+      userId,
+      recordId: `ai_${Date.now()}`,
+      type: 'AI_INSIGHT',
+      title: prompt.slice(0, 60),
+      message: adviceText,
+      model: runtimeConfig.bedrockModelId,
+      createdAt: new Date().toISOString()
+    };
+
+    await ddbClient.send(new PutCommand({
+      TableName: runtimeConfig.txTable,
+      Item: insight
+    }));
+
+    res.json({ success: true, insight });
+  } catch (err) {
+    console.error('POST /api/ai/advice error:', err);
+    res.status(502).json({ error: `Amazon Bedrock invocation failed: ${err.message}` });
+  }
+});
+
+async function startServer() {
+  await loadRuntimeConfig();
+  app.listen(PORT, () => {
+    console.log(`FinSmart AI running on port ${PORT} in region ${REGION}`);
   });
-});
+}
 
-// 5. POST Upload Bank Statement (Mocks S3 -> EventBridge -> Lambda -> DynamoDB -> Bedrock)
-app.post('/api/statements/upload', upload.single('statement'), (req, res) => {
-  const fileName = req.file ? req.file.originalname : 'sample_chase_nov2026.csv';
-  const s3Key = `statements/${Date.now()}_${fileName}`;
-
-  // Mock parsed transactions from the uploaded statement
-  const mockParsedTransactions = [
-    {
-      id: `tx_${Date.now()}_1`,
-      date: new Date().toISOString().split('T')[0],
-      merchant: 'Trader Joe\'s',
-      category: 'Groceries & Dining',
-      amount: 165.00,
-      source: s3Key
-    },
-    {
-      id: `tx_${Date.now()}_2`,
-      date: new Date().toISOString().split('T')[0],
-      merchant: 'Uber & Transit Pass',
-      category: 'Transportation',
-      amount: 72.00,
-      source: s3Key
-    }
-  ];
-
-  // Update DynamoDB categories & transactions
-  mockParsedTransactions.forEach(tx => {
-    dbState.transactions.unshift(tx);
-    const cat = dbState.categories.find(c => c.name === tx.category);
-    if (cat) cat.spent += tx.amount;
-  });
-
-  // Mock Amazon Bedrock generating a fresh insight based on the upload
-  const groceriesCat = dbState.categories.find(c => c.name === 'Groceries & Dining');
-  const isOver = groceriesCat.spent > groceriesCat.budget;
-
-  const newInsight = {
-    id: `ai_${Date.now()}`,
-    title: isOver ? 'Groceries & Dining Threshold Exceeded' : 'Statement Processed Successfully',
-    severity: isOver ? 'warning' : 'info',
-    message: isOver
-      ? `EventBridge triggered Lambda for ${fileName}. Groceries & Dining reached $${groceriesCat.spent} (budget: $${groceriesCat.budget}). Consider meal-prepping 2 extra days/week to save ~$120/month.`
-      : `EventBridge triggered Lambda for ${fileName}. Added 2 transactions totaling $237.00. Your spending remains within healthy category thresholds.`,
-    model: 'Amazon Bedrock (Claude 3.5 Sonnet - Mock)',
-    createdAt: new Date().toISOString()
-  };
-
-  dbState.aiInsights.unshift(newInsight);
-  dbState.awsTelemetry.s3UploadsCount += 1;
-  dbState.awsTelemetry.lambdaInvocations += 2;
-  dbState.awsTelemetry.bedrockCalls += 1;
-
-  res.status(201).json({
-    success: true,
-    pipeline: ['Amazon S3 (Uploaded)', 'Amazon EventBridge (Routed)', 'AWS Lambda (Parsed)', 'Amazon DynamoDB (Saved)', 'Amazon Bedrock (Analyzed)'],
-    s3Key,
-    addedTransactions: mockParsedTransactions,
-    aiInsight: newInsight
-  });
-});
-
-// 6. POST Ask Amazon Bedrock AI Advisor (Mocked Prompt Evaluation)
-app.post('/api/ai/advice', (req, res) => {
-  const { prompt } = req.body;
-  if (!prompt || !prompt.trim()) {
-    return res.status(400).json({ error: 'Please enter a financial question.' });
-  }
-
-  const totalSpent = dbState.categories.reduce((sum, c) => sum + c.spent, 0);
-  const surplus = dbState.monthlyIncome - totalSpent;
-  const overBudgetCats = dbState.categories.filter(c => c.spent > c.budget).map(c => c.name);
-
-  let reply = `Based on your monthly income of $${dbState.monthlyIncome.toLocaleString()} and current spending of $${totalSpent.toLocaleString()}, you have a monthly surplus of $${surplus.toLocaleString()}. `;
-
-  if (overBudgetCats.length > 0) {
-    reply += `Priority action: trim spending in ${overBudgetCats.join(', ')} where you are currently over budget. `;
-  }
-
-  if (prompt.toLowerCase().includes('goal') || prompt.toLowerCase().includes('save')) {
-    const primaryGoal = dbState.goals[0];
-    if (primaryGoal) {
-      const remaining = primaryGoal.targetAmount - primaryGoal.currentSaved;
-      const months = Math.max(1, Math.ceil(remaining / Math.max(200, surplus * 0.4)));
-      reply += `Allocating 40% of your surplus (~$${Math.round(surplus * 0.4)}/mo) to "${primaryGoal.name}" will close the remaining $${remaining.toLocaleString()} gap in roughly ${months} months.`;
-    }
-  } else {
-    reply += `For your question ("${prompt.trim()}"), I recommend applying the 50/30/20 rule: keep essentials under $${Math.round(dbState.monthlyIncome * 0.5).toLocaleString()}, discretionary under $${Math.round(dbState.monthlyIncome * 0.3).toLocaleString()}, and automate at least $${Math.round(dbState.monthlyIncome * 0.2).toLocaleString()} into high-yield savings.`;
-  }
-
-  const insight = {
-    id: `ai_${Date.now()}`,
-    title: `Bedrock Response: "${prompt.trim().slice(0, 40)}${prompt.length > 40 ? '...' : ''}"`,
-    severity: 'info',
-    message: reply,
-    model: 'Amazon Bedrock (Mock)',
-    createdAt: new Date().toISOString()
-  };
-
-  dbState.aiInsights.unshift(insight);
-  dbState.awsTelemetry.bedrockCalls += 1;
-
-  res.json({ success: true, insight });
-});
-
-app.listen(PORT, () => {
-  console.log(`FinSmart AI (Local AWS Mock) running at http://localhost:${PORT}`);
-});
+startServer();

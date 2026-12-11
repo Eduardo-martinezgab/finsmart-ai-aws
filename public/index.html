@@ -17,38 +17,44 @@
           <i class="ph ph-chart-line-up text-xl"></i>
         </div>
         <div>
-          <h1 class="text-lg font-bold tracking-tight">FinSmart AI</h1>
+          <h1 class="text-lg font-bold tracking-tight">
+            FinSmart AI
+            <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 ml-1">AWS Live</span>
+          </h1>
           <p class="text-xs text-slate-400">ECS Fargate • API Gateway • Lambda • DynamoDB • Bedrock</p>
         </div>
       </div>
 
       <div class="flex items-center gap-3">
         <button onclick="toggleAwsBanner()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1.5">
-          <i class="ph ph-cloud-check text-emerald-400"></i> AWS Services Status
+          <i class="ph ph-cloud-check text-emerald-400"></i> AWS Services
         </button>
-        <span id="userBadge" class="text-xs text-slate-400 hidden sm:inline">Loading user...</span>
+        <button onclick="loadDashboard()" title="Refresh Dashboard" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+          <i class="ph ph-arrows-clockwise"></i>
+        </button>
+        <span id="userBadge" class="text-xs text-slate-400 hidden sm:inline">Loading...</span>
       </div>
     </div>
   </header>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
-    <!-- Collapsible AWS Architecture Diagnostic Banner -->
+    <!-- Collapsible AWS Architecture Banner -->
     <section id="awsBanner" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
-          <i class="ph ph-stack text-indigo-400"></i> Integrated AWS Architecture
+          <i class="ph ph-stack text-indigo-400"></i> Integrated AWS Cloud Architecture
         </h2>
-        <span id="budgetStatus" class="text-xs text-emerald-400 font-mono"></span>
+        <span id="regionStatus" class="text-xs text-emerald-400 font-mono">us-east-1</span>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
-        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">ECS Fargate</div><div class="text-emerald-400 font-medium">Active </div></div>
-        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">API Gateway</div><div class="text-emerald-400 font-medium">Express Local</div></div>
-        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">AWS Lambda</div><div id="lambdaCount" class="text-emerald-400 font-medium">0 calls</div></div>
-        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">Amazon S3</div><div id="s3Count" class="text-emerald-400 font-medium">0 files</div></div>
-        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">DynamoDB</div><div class="text-emerald-400 font-medium">In-Memory</div></div>
-        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">Amazon Bedrock</div><div id="bedrockCount" class="text-emerald-400 font-medium">0 calls</div></div>
-        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">Cognito / Secrets</div><div class="text-emerald-400 font-medium">Simulated</div></div>
+        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">ECS Fargate</div><div class="text-emerald-400 font-medium">Container Live</div></div>
+        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">API Gateway</div><div class="text-emerald-400 font-medium">REST / HTTP</div></div>
+        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">AWS Lambda</div><div class="text-emerald-400 font-medium">Event Worker</div></div>
+        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">Amazon S3</div><div class="text-emerald-400 font-medium">Statements</div></div>
+        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">DynamoDB</div><div class="text-emerald-400 font-medium">Connected</div></div>
+        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">Amazon Bedrock</div><div class="text-emerald-400 font-medium">Converse API</div></div>
+        <div class="p-2 rounded-lg bg-slate-800/60 border border-slate-700/60"><div class="text-slate-400">Cognito / Secrets</div><div class="text-emerald-400 font-medium">Configured</div></div>
       </div>
     </section>
 
@@ -61,7 +67,7 @@
         </div>
         <div id="kpiIncome" class="text-2xl font-bold mt-2">$0</div>
         <form id="incomeForm" class="mt-3 flex gap-2">
-          <input id="incomeInput" type="number" placeholder="Update $" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500" />
+          <input id="incomeInput" type="number" step="0.01" min="1" required placeholder="Update $" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500" />
           <button type="submit" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-xs font-medium">Set</button>
         </form>
       </div>
@@ -100,16 +106,15 @@
       <!-- Left 2 Columns: Category Breakdown & Savings Goals -->
       <div class="lg:col-span-2 space-y-6">
 
-        <!-- Category Breakdown -->
+        <!-- Category Breakdown & Statement Upload -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <div class="flex items-center justify-between mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <h2 class="text-base font-semibold">Income & Spending Breakdown</h2>
-              <p class="text-xs text-slate-400">Stored in Amazon DynamoDB</p>
+              <p class="text-xs text-slate-400">Persisted in Amazon DynamoDB • Upload CSV/PDF to Amazon S3</p>
             </div>
-            <!-- Statement Upload Form (Mocks S3 -> EventBridge -> Lambda -> Bedrock) -->
             <form id="uploadForm" class="flex items-center gap-2">
-              <input id="statementFile" type="file" accept=".csv,.pdf" class="text-xs text-slate-400 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700" />
+              <input id="statementFile" type="file" accept=".csv,.pdf" required class="text-xs text-slate-400 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700" />
               <button type="submit" id="uploadBtn" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-medium flex items-center gap-1.5">
                 <i class="ph ph-upload-simple"></i> Upload to S3
               </button>
@@ -121,14 +126,14 @@
         <!-- Savings Objectives -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
           <h2 class="text-base font-semibold mb-1">Savings Objectives</h2>
-          <p class="text-xs text-slate-400 mb-4">Create goals and track contributions</p>
+          <p class="text-xs text-slate-400 mb-4">Create goals and track contributions in Amazon DynamoDB</p>
 
           <div id="goalsList" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5"></div>
 
           <form id="goalForm" class="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-4 border-t border-slate-800">
-            <input id="goalName" type="text" required placeholder="Goal name (e.g. New Car)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
-            <input id="goalTarget" type="number" required placeholder="Target ($)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
-            <input id="goalSaved" type="number" placeholder="Initial Saved ($)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+            <input id="goalName" type="text" required placeholder="Goal name (e.g. Emergency Fund)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+            <input id="goalTarget" type="number" step="0.01" min="1" required placeholder="Target ($)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+            <input id="goalSaved" type="number" step="0.01" min="0" placeholder="Initial Saved ($)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
             <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 rounded-lg px-3 py-2 text-xs font-medium">+ Add Goal</button>
           </form>
         </div>
@@ -161,8 +166,8 @@
         <p class="text-xs text-slate-400 mb-4">Automated saving tips & interactive Q&A</p>
 
         <form id="aiForm" class="flex gap-2 mb-4">
-          <input id="aiPrompt" type="text" placeholder="Ask e.g. How can I reach my goal faster?" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-          <button type="submit" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-xs font-medium">Ask</button>
+          <input id="aiPrompt" type="text" required placeholder="Ask e.g. How can I reach my goal faster?" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+          <button type="submit" id="aiBtn" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-xs font-medium">Ask</button>
         </form>
 
         <div id="aiFeed" class="space-y-3 max-h-[600px] overflow-y-auto pr-1"></div>
@@ -171,112 +176,145 @@
   </main>
 
   <script>
+    const CATEGORY_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899'];
+
     function toggleAwsBanner() {
       document.getElementById('awsBanner').classList.toggle('hidden');
     }
 
-    async function loadDashboard() {
-      const res = await fetch('/api/dashboard');
-      const data = await res.json();
-
-      // Header & Telemetry
-      document.getElementById('userBadge').textContent = `${data.user.name} (${data.user.authProvider})`;
-      document.getElementById('budgetStatus').textContent = `AWS Budgets: ${data.awsTelemetry.budgetStatus}`;
-      document.getElementById('lambdaCount').textContent = `${data.awsTelemetry.lambdaInvocations} calls`;
-      document.getElementById('s3Count').textContent = `${data.awsTelemetry.s3UploadsCount} files`;
-      document.getElementById('bedrockCount').textContent = `${data.awsTelemetry.bedrockCalls} calls`;
-
-      // KPIs
-      document.getElementById('kpiIncome').textContent = `$${data.summary.monthlyIncome.toLocaleString()}`;
-      document.getElementById('kpiSpent').textContent = `$${data.summary.totalSpent.toLocaleString()}`;
-      document.getElementById('kpiBudgetSub').textContent = `of $${data.summary.totalBudget.toLocaleString()} planned budget`;
-      document.getElementById('kpiSurplus').textContent = `$${data.summary.netSavings.toLocaleString()}`;
-      document.getElementById('kpiRate').textContent = `${data.summary.savingsRate}%`;
-
-      // Categories
-      document.getElementById('categoryList').innerHTML = data.categories.map(cat => {
-        const pct = Math.min(100, Math.round((cat.spent / cat.budget) * 100));
-        const over = cat.spent > cat.budget;
-        return `
-          <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="font-medium text-slate-200">${cat.name}</span>
-              <span class="${over ? 'text-rose-400 font-semibold' : 'text-slate-400'}">
-                $${cat.spent.toLocaleString()} / $${cat.budget.toLocaleString()} (${pct}%)
-              </span>
-            </div>
-            <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-              <div class="h-2 rounded-full transition-all" style="width:${pct}%; background-color:${over ? '#ef4444' : cat.color}"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      // Savings Goals
-      document.getElementById('goalsList').innerHTML = data.goals.map(goal => {
-        const pct = Math.min(100, Math.round((goal.currentSaved / goal.targetAmount) * 100));
-        return `
-          <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
-            <div class="flex justify-between items-start">
-              <div>
-                <h3 class="text-sm font-semibold text-slate-100">${goal.name}</h3>
-                <p class="text-[11px] text-slate-400">Target Date: ${goal.deadline}</p>
-              </div>
-              <span class="text-xs font-bold text-indigo-400">${pct}%</span>
-            </div>
-            <div class="w-full bg-slate-800 rounded-full h-2">
-              <div class="bg-indigo-500 h-2 rounded-full" style="width:${pct}%"></div>
-            </div>
-            <div class="flex justify-between items-center text-xs">
-              <span class="text-slate-300">$${goal.currentSaved.toLocaleString()} / $${goal.targetAmount.toLocaleString()}</span>
-              <button onclick="contributeGoal('${goal.id}', 250)" class="px-2 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-[11px]">+$250</button>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      // Transactions
-      document.getElementById('txTable').innerHTML = data.transactions.map(tx => `
-        <tr>
-          <td class="py-2.5 text-slate-400">${tx.date}</td>
-          <td class="py-2.5 font-medium text-slate-200">${tx.merchant}</td>
-          <td class="py-2.5 text-slate-400">${tx.category}</td>
-          <td class="py-2.5 text-right font-mono text-slate-200">$${tx.amount.toFixed(2)}</td>
-        </tr>
-      `).join('');
-
-      // AI Insights
-      document.getElementById('aiFeed').innerHTML = data.aiInsights.map(item => {
-        const border = item.severity === 'warning' ? 'border-amber-500/40 bg-amber-500/5' :
-                       item.severity === 'success' ? 'border-emerald-500/40 bg-emerald-500/5' :
-                       'border-indigo-500/40 bg-indigo-500/5';
-        return `
-          <div class="p-3.5 rounded-xl border ${border}">
-            <div class="text-xs font-semibold text-slate-100 mb-1">${item.title}</div>
-            <p class="text-xs text-slate-300 leading-relaxed">${item.message}</p>
-            <div class="text-[10px] text-slate-500 mt-2">${item.model}</div>
-          </div>
-        `;
-      }).join('');
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
-    // Handlers
+    async function loadDashboard() {
+      try {
+        const res = await fetch('/api/dashboard');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load dashboard');
+
+        document.getElementById('userBadge').textContent = `${data.user.name} (${data.user.userId})`;
+
+        // KPIs
+        document.getElementById('kpiIncome').textContent = `$${data.summary.monthlyIncome.toLocaleString()}`;
+        document.getElementById('kpiSpent').textContent = `$${data.summary.totalSpent.toLocaleString()}`;
+        document.getElementById('kpiBudgetSub').textContent = `of $${data.summary.totalBudget.toLocaleString()} planned budget`;
+        document.getElementById('kpiSurplus').textContent = `$${data.summary.netSavings.toLocaleString()}`;
+        document.getElementById('kpiRate').textContent = `${data.summary.savingsRate}%`;
+
+        // Categories
+        const categoryList = document.getElementById('categoryList');
+        if (!data.categories || data.categories.length === 0) {
+          categoryList.innerHTML = `<p class="text-xs text-slate-400">No categorized spending yet. Upload a CSV/PDF statement to S3 to populate categories.</p>`;
+        } else {
+          categoryList.innerHTML = data.categories.map((cat, idx) => {
+            const hasBudget = cat.budget > 0;
+            const pct = hasBudget ? Math.min(100, Math.round((cat.spent / cat.budget) * 100)) : 100;
+            const over = hasBudget && cat.spent > cat.budget;
+            const barColor = over ? '#ef4444' : CATEGORY_COLORS[idx % CATEGORY_COLORS.length];
+            const labelRight = hasBudget
+              ? `$${cat.spent.toLocaleString()} / $${cat.budget.toLocaleString()} (${pct}%)`
+              : `$${cat.spent.toLocaleString()}`;
+
+            return `
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-medium text-slate-200">${escapeHtml(cat.name)}</span>
+                  <span class="${over ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${labelRight}</span>
+                </div>
+                <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                  <div class="h-2 rounded-full transition-all" style="width:${pct}%; background-color:${barColor}"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Savings Goals
+        const goalsList = document.getElementById('goalsList');
+        if (!data.goals || data.goals.length === 0) {
+          goalsList.innerHTML = `<p class="text-xs text-slate-400 col-span-2">No savings objectives created yet. Add your first goal below.</p>`;
+        } else {
+          goalsList.innerHTML = data.goals.map(goal => {
+            const id = goal.goalId || goal.id;
+            const pct = goal.targetAmount > 0
+              ? Math.min(100, Math.round((goal.currentSaved / goal.targetAmount) * 100))
+              : 0;
+            return `
+              <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                <div class="flex justify-between items-start">
+                  <div>
+                    <h3 class="text-sm font-semibold text-slate-100">${escapeHtml(goal.name)}</h3>
+                    <p class="text-[11px] text-slate-400">Target Date: ${escapeHtml(goal.deadline)}</p>
+                  </div>
+                  <span class="text-xs font-bold text-indigo-400">${pct}%</span>
+                </div>
+                <div class="w-full bg-slate-800 rounded-full h-2">
+                  <div class="bg-indigo-500 h-2 rounded-full" style="width:${pct}%"></div>
+                </div>
+                <div class="flex justify-between items-center text-xs">
+                  <span class="text-slate-300">$${Number(goal.currentSaved).toLocaleString()} / $${Number(goal.targetAmount).toLocaleString()}</span>
+                  <button onclick="contributeGoal('${escapeHtml(id)}', 250)" class="px-2 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-[11px]">+$250</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Transactions
+        const txTable = document.getElementById('txTable');
+        if (!data.transactions || data.transactions.length === 0) {
+          txTable.innerHTML = `<tr><td colspan="4" class="py-3 text-slate-400">No transactions recorded yet.</td></tr>`;
+        } else {
+          txTable.innerHTML = data.transactions.map(tx => `
+            <tr>
+              <td class="py-2.5 text-slate-400">${escapeHtml(tx.date)}</td>
+              <td class="py-2.5 font-medium text-slate-200">${escapeHtml(tx.merchant)}</td>
+              <td class="py-2.5 text-slate-400">${escapeHtml(tx.category)}</td>
+              <td class="py-2.5 text-right font-mono text-slate-200">$${Number(tx.amount).toFixed(2)}</td>
+            </tr>
+          `).join('');
+        }
+
+        // AI Insights
+        const aiFeed = document.getElementById('aiFeed');
+        if (!data.aiInsights || data.aiInsights.length === 0) {
+          aiFeed.innerHTML = `<p class="text-xs text-slate-400">No AI recommendations yet. Upload a statement or ask Amazon Bedrock a question above.</p>`;
+        } else {
+          aiFeed.innerHTML = data.aiInsights.map(item => `
+            <div class="p-3.5 rounded-xl border border-indigo-500/40 bg-indigo-500/5">
+              <div class="text-xs font-semibold text-slate-100 mb-1">${escapeHtml(item.title)}</div>
+              <p class="text-xs text-slate-300 leading-relaxed whitespace-pre-line">${escapeHtml(item.message)}</p>
+              <div class="text-[10px] text-slate-500 mt-2">${escapeHtml(item.model)}</div>
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
     document.getElementById('incomeForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const val = document.getElementById('incomeInput').value;
       if (!val) return;
-      await fetch('/api/income', {
+      const res = await fetch('/api/income', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ monthlyIncome: Number(val) })
       });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Failed to update income');
       document.getElementById('incomeInput').value = '';
       loadDashboard();
     });
 
     document.getElementById('goalForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      await fetch('/api/goals', {
+      const res = await fetch('/api/goals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -285,45 +323,75 @@
           currentSaved: document.getElementById('goalSaved').value || 0
         })
       });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Failed to create goal');
       e.target.reset();
       loadDashboard();
     });
 
-    async function contributeGoal(id, amount) {
-      await fetch(`/api/goals/${id}/contribute`, {
+    async function contributeGoal(goalId, amount) {
+      const res = await fetch(`/api/goals/${encodeURIComponent(goalId)}/contribute`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount })
       });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Failed to add contribution');
       loadDashboard();
     }
 
     document.getElementById('uploadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const formData = new FormData();
       const fileInput = document.getElementById('statementFile');
-      if (fileInput.files[0]) {
-        formData.append('statement', fileInput.files[0]);
-      }
+      if (!fileInput.files[0]) return alert('Please select a CSV or PDF statement file.');
+
+      const formData = new FormData();
+      formData.append('statement', fileInput.files[0]);
+
       const btn = document.getElementById('uploadBtn');
-      btn.textContent = 'Processing...';
-      await fetch('/api/statements/upload', { method: 'POST', body: formData });
-      btn.innerHTML = '<i class="ph ph-upload-simple"></i> Upload to S3';
-      fileInput.value = '';
-      loadDashboard();
+      btn.disabled = true;
+      btn.textContent = 'Uploading...';
+
+      try {
+        const res = await fetch('/api/statements/upload', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+        fileInput.value = '';
+        // Wait briefly for EventBridge -> Lambda -> DynamoDB pipeline to finish, then refresh
+        setTimeout(loadDashboard, 2500);
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="ph ph-upload-simple"></i> Upload to S3';
+      }
     });
 
     document.getElementById('aiForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const promptInput = document.getElementById('aiPrompt');
+      const btn = document.getElementById('aiBtn');
       if (!promptInput.value.trim()) return;
-      await fetch('/api/ai/advice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: promptInput.value })
-      });
-      promptInput.value = '';
-      loadDashboard();
+
+      btn.disabled = true;
+      btn.textContent = '...';
+
+      try {
+        const res = await fetch('/api/ai/advice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: promptInput.value })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Bedrock request failed');
+        promptInput.value = '';
+        loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ask';
+      }
     });
 
     loadDashboard();
